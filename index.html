@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>3D Walhai-Animationen</title>
+  <style>
+    body { 
+      margin: 0; 
+      overflow: hidden; 
+      background: #000; 
+    }
+    canvas { 
+      display: block; 
+    }
+    #info {
+      position: absolute;
+      top: 10px;
+      width: 100%;
+      text-align: center;
+      color: white;
+      font-family: Arial, sans-serif;
+      font-size: 16px;
+      text-shadow: 1px 1px 2px black;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="info">3D Walhai-Animationen mit Three.js<br/>(Lade Modell...)</div>
+  
+  <!-- Three.js Bibliothek und Erweiterungen -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/loaders/GLTFLoader.js"></script>
+
+  <script>
+    // === 1. SZENE, KAMERA, RENDERER ===
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x00172e); // Tiefblaues Wasser
+
+    const camera = new THREE.PerspectiveCamera(
+      75, 
+      window.innerWidth / window.innerHeight, 
+      0.1, 
+      1000
+    );
+    camera.position.set(0, 2, 8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // === 2. STEUERUNG (OrbitControls) ===
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.rotateSpeed = 0.5;
+
+    // === 3. BELEUCHTUNG ===
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambientLight);
+
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    directionalLight.position.set(5, 10, 7);
+    directionalLight.castShadow = true;
+    scene.add(directionalLight);
+
+    // === 4. HINTERGRUND (Unterwasser-Effekt) ===
+    const waterGeometry = new THREE.PlaneGeometry(100, 100);
+    const waterMaterial = new THREE.MeshStandardMaterial({ 
+      color: 0x003366,
+      transparent: true,
+      opacity: 0.6
+    });
+    const water = new THREE.Mesh(waterGeometry, waterMaterial);
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = -2;
+    scene.add(water);
+
+    // === 5. LADEN DES WALHAI-MODELLS ===
+    const loader = new THREE.GLTFLoader();
+    let whaleShark;
+    let mixer; // AnimationMixer
+
+    // Pfad zum Walhai-Modell (GLB/GLTF) - ERSETZE DIESEN MIT DEINEM MODELL!
+    const modelPath = 'https://threejs.org/examples/models/gltf/Walhai_Scene.glb'; 
+
+    loader.load(modelPath, function(gltf) {
+      whaleShark = gltf.scene;
+      whaleShark.scale.set(0.5, 0.5, 0.5); // Größe anpassen
+      whaleShark.position.y = -1; // Unter Wasser positionieren
+      whaleShark.traverse(function(child) {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+
+      // Animationen laden
+      if (gltf.animations && gltf.animations.length) {
+        mixer = new THREE.AnimationMixer(whaleShark);
+        const action = mixer.clipAction(gltf.animations[0]);
+        action.play(); // Erste Animation abspielen
+      }
+
+      scene.add(whaleShark);
+      document.getElementById('info').innerHTML = '3D Walhai-Animationen mit Three.js';
+    }, 
+    // Progress-Funktion
+    undefined, 
+    // Fehlerbehandlung
+    function(error) {
+      console.error('Fehler beim Laden des Modells:', error);
+      document.getElementById('info').innerHTML = 'Fehler beim Laden des Modells.';
+    });
+
+    // === 6. MEHRERE ANIMATIONEN ERZEUGEN ===
+    function createAdditionalAnimations() {
+      if (!whaleShark) return;
+
+      // Beispiel: Rotation um die eigene Achse
+      const rotateAnimation = {
+        name: 'rotation',
+        tracks: [
+          new THREE.VectorKeyframeTrack(
+            '.rotation[y]', 
+            [0, 5], 
+            [0, Math.PI * 2]
+          )
+        ]
+      };
+
+      // Beispiel: Auf- und Abtauchen
+      const diveAnimation = {
+        name: 'dive',
+        tracks: [
+          new THREE.VectorKeyframeTrack(
+            '.position[y]', 
+            [0, 2, 4], 
+            [-1, 0.5, -1]
+          )
+        ]
+      };
+
+      // Animationen zum Mixer hinzufügen
+      if (mixer) {
+        const rotateAction = mixer.clipAction(rotateAnimation);
+        const diveAction = mixer.clipAction(diveAnimation);
+
+        // Wechsle alle 10 Sekunden die Animation
+        setInterval(() => {
+          const actions = [rotateAction, diveAction];
+          const randomAction = actions[Math.floor(Math.random() * actions.length)];
+          randomAction.reset().play();
+        }, 10000);
+      }
+    }
+
+    // === 7. ANIMIERUNGS-LOOP ===
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const delta = clock.getDelta();
+
+      // AnimationMixer aktualisieren
+      if (mixer) mixer.update(delta);
+
+      // Eigene Animationen (z. B. Wasserbewegung)
+      if (water) {
+        water.material.opacity = 0.5 + 0.1 * Math.sin(Date.now() * 0.002);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // === 8. FENSTERGRÖSSEN-ANPASSUNG ===
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // === 9. STARTE ANIMATION ===
+    animate();
+
+    // === 10. ZUSÄTZLICHE ANIMATIONEN NACH LADEN ===
+    loader.load(modelPath, () => {
+      // Nachdem das Modell geladen ist, zusätzliche Animationen erstellen
+      setTimeout(createAdditionalAnimations, 2000);
+    });
+  </script>
+</body>
+</html>
